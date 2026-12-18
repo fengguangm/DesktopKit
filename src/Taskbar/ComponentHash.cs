@@ -1,0 +1,1 @@
+namespace DesktopKit; internal static class Build { public const string Hash = "E383C3156113F1BEF31F6C988C02E8592CB1C382E92B0C71DD671E3423AF7A4A"; }

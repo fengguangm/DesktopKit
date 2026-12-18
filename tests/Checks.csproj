@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/Modules.cs" Link="Modules.cs" />
+    <Compile Include="../src/FanSession.cs" Link="FanSession.cs" />
+    <Compile Include="../src/FanModule.cs" Link="FanModule.cs" />
+    <Compile Include="../src/Taskbar/*.cs" Link="Taskbar/%(Filename)%(Extension)" />
+    <Compile Include="../fans/Profiles.cs" Link="Profiles.cs" />
+    <Compile Include="../src/Storage.cs" Link="Storage.cs" />
+    <Compile Include="../src/Capture/ImageOutput.cs" Link="Capture/ImageOutput.cs" />
+    <Compile Include="../src/Capture/Selection.cs" Link="Capture/Selection.cs" />
+  </ItemGroup>
+</Project>
