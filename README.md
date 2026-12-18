@@ -2,7 +2,11 @@
 
 一款常驻 Windows 11 托盘的中文工具箱。按 **F1** 截住稍纵即逝的画面，让壁纸延伸到任务栏下方，或让机箱风扇跟着 CPU 和显卡中更热的那一个调速。
 
-**Windows 11 x64**　·　**v0.6.0**　·　[MIT 许可证](LICENSE)　·　[从源码构建](docs/BUILD.md)　·　[兼容性与权限](docs/BUILD.md#兼容性与权限)
+**[下载 Windows 11 x64 免安装版（118 MB）](https://github.com/fengguangm/DesktopKit/releases/download/v0.6.0/DesktopKit-v0.6.0-win-x64.zip)**　·　[发行说明与校验值](https://github.com/fengguangm/DesktopKit/releases/tag/v0.6.0)
+
+完整解压后双击 `DesktopKit.exe`。运行时已随包提供，无需单独安装 .NET。
+
+**v0.6.0**　·　[MIT 许可证](LICENSE)　·　[从源码构建](docs/BUILD.md)　·　[兼容性与权限](docs/BUILD.md#兼容性与权限)
 
 ![DesktopKit 主页，三个模块分别显示运行状态](docs/images/home.png)
 
@@ -56,7 +60,7 @@
 
 ## 开始使用
 
-1. 按[构建说明](docs/BUILD.md)生成程序，保留同一次构建的主程序、风扇程序和任务栏组件。
+1. 在[发行页](https://github.com/fengguangm/DesktopKit/releases/tag/v0.6.0)选择 `DesktopKit-v0.6.0-win-x64.zip`，将整个文件夹解压到固定位置。请把两个 EXE 和配套 DLL 放在一起。
 2. 运行 `DesktopKit.exe`，按需开启截图或透明任务栏。只使用这两项时，无需安装风扇任务。
 3. 从主页打开「风扇控制」查看当前硬件能提供的读数。请先了解[硬件与权限限制](docs/BUILD.md#兼容性与权限)。
 
