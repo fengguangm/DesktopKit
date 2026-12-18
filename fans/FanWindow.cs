@@ -14,10 +14,15 @@ internal sealed class FanWindow:Form
     readonly float scale;
     readonly ControlLoop loop;
     readonly SurfacePanel canvas;
-    readonly Bevel save,apply,reset;
+    readonly Bevel save,apply,reset,include,nextPage;
     readonly Picker header;
     readonly NumberWell[] fields=new NumberWell[10];
-    string[] channelIds=[];
+    FanGroup[] groups=[];
+    int page;
+    FanGroup? Selected=>header.SelectedIndex>=0&&header.SelectedIndex<groups.Length?groups[header.SelectedIndex]:null;
+    string EditKey=>Selected?.Key??"shared";
+    Profile Current=>settings.For(EditKey);
+    double? Source(Reading? r)=>r==null?null:Selected?.Role==FanRole.Cpu?r.Cpu:r.Temperature;
     readonly NumericUpDown[] temp=new NumericUpDown[5],speed=new NumericUpDown[5];
     readonly System.Windows.Forms.Timer signal=new(){Interval=300};
     readonly System.Windows.Forms.Timer localF1=new(){Interval=32};
@@ -120,13 +125,15 @@ internal sealed class FanWindow:Form
         protected override void OnMouseUp(MouseEventArgs e){pressed=false;base.OnMouseUp(e);Invalidate();}
         protected override void OnPaint(PaintEventArgs e){
             var g=e.Graphics;
-            using(var backdrop=new SolidBrush(Name=="apply"?Hex(0x20304B):Hex(0x1C2B45)))g.FillRectangle(backdrop,ClientRectangle);
+            Color back=Name switch{"apply"=>Hex(0x20304B),"include"=>Hex(0x3A4458),"pages"=>Hex(0x121D31),_=>Hex(0x1C2B45)};
+            using(var backdrop=new SolidBrush(back))g.FillRectangle(backdrop,ClientRectangle);
             g.SmoothingMode=SmoothingMode.AntiAlias;g.ScaleTransform(scale,scale);
             int width=(int)Math.Round(Width/scale),height=(int)Math.Round(Height/scale)-2;
             bool primary=Enabled&&Name=="apply",restore=primary&&Text!="确认并启用";
             Color a=primary?(restore?Hex(0x7BF2CF):Hex(0x7DEEFB)):Hex(0x30466A);
             Color b=primary?(restore?Hex(0x35C99C):Hex(0x3CC4DE)):Hex(0x23344F);
-            if(!Enabled)a=b=Hex(0x2A3C57);
+            if(Name=="include"&&Text.StartsWith("✓")){a=Hex(0x22665F);b=Hex(0x194C4B);}
+            if(!Enabled&&Name!="include")a=b=Hex(0x2A3C57);
             if(pressed)g.TranslateTransform(0,1);
             using var face=Round(.5f,.5f,width-1,height,9);
             using var skin=new LinearGradientBrush(new Rectangle(0,0,width,height+2),a,b,90f);
@@ -136,7 +143,7 @@ internal sealed class FanWindow:Form
             }
             // Shape smoothing doesn't affect DrawString. Hint the glyphs separately on this opaque face.
             g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            var ink=Enabled?(primary?Hex(0x083038):Ink):Hex(0xACBDD3);
+            var ink=Enabled||Name=="include"?(primary?Hex(0x083038):Ink):Hex(0xACBDD3);
             bool locked=Name=="apply"&&!Enabled;
             float mid=height*.5f+.5f;
             if(locked)LockIcon(g,24,mid-5,ink);
@@ -147,7 +154,7 @@ internal sealed class FanWindow:Form
                 Line(g,ink,25.6f,mid-3.7f,21.8f,mid-3,1.45f);
             }
             int offset=locked||Name=="reset"?20:0;
-            TextBox(g,Text,offset,1,width-offset,height,Name=="apply"?15:14,ink,false,false,StringAlignment.Center);
+            TextBox(g,Text,offset,1,width-offset,height,Name=="apply"?15:Name is "pages" or "include"?13:14,ink,false,false,StringAlignment.Center);
             if(Focused&&ShowFocusCues){using var p=new Pen(Blue,2);using var ring=Round(2,2,width-4,height-4,7);g.DrawPath(p,ring);}
         }
     }
@@ -157,12 +164,13 @@ internal sealed class FanWindow:Form
         protected override void OnHandleCreated(EventArgs e){base.OnHandleCreated(e);SetWindowTheme(Handle,"DarkMode_CFD",null);}
         // Paint only the closed face; Windows still owns list navigation and selection.
         protected override void WndProc(ref Message m){
-            base.WndProc(ref m);
-            const int WM_PAINT=15, WM_PRINTCLIENT=0x318;
-            if((m.Msg!=WM_PAINT&&m.Msg!=WM_PRINTCLIENT)||!IsHandleCreated||Width<60||Height<12)return;
-            using var g=m.Msg==WM_PRINTCLIENT&&m.WParam!=0?Graphics.FromHdc(m.WParam):Graphics.FromHwnd(Handle);
+            const int WM_PAINT=15, WM_PRINT=0x317, WM_PRINTCLIENT=0x318;
+            bool printing=m.Msg is WM_PRINT or WM_PRINTCLIENT && m.WParam!=0;
+            if(!printing)base.WndProc(ref m);
+            if((m.Msg!=WM_PAINT&&!printing)||!IsHandleCreated||Width<60||Height<12)return;
+            using var g=printing?Graphics.FromHdc(m.WParam):Graphics.FromHwnd(Handle);
             var scale=DeviceDpi/96f;
-            g.Clear(BackColor);
+            using(var face=new SolidBrush(BackColor))g.FillRectangle(face,ClientRectangle);
             TextRenderer.DrawText(g,Text,Font,new Rectangle((int)(4*scale),0,Width-(int)(32*scale),Height),
                 Enabled?Ink:Muted,TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis);
             g.SmoothingMode=SmoothingMode.AntiAlias;
@@ -238,14 +246,14 @@ internal sealed class FanWindow:Form
         ClientSize=new(Math.Min(S(960),work.Width-22),Math.Min(S(620),work.Height-S(50)));
         AutoScroll=true;AutoScrollMinSize=new(S(960),S(620));
         canvas=new SurfacePanel(this){Bounds=Rect(0,0,960,620),BackColor=Bg};
-        canvas.Init();canvas.AccessibleName="风扇状态与机箱曲线";Controls.Add(canvas);
+        canvas.Init();canvas.AccessibleName="风扇状态与分组曲线";Controls.Add(canvas);
         header=new Picker{Bounds=Rect(721,94,198,28),Font=Face(13*scale),DropDownStyle=ComboBoxStyle.DropDownList,
-            FlatStyle=FlatStyle.Flat,BackColor=Hex(0x243651),ForeColor=Ink,AccessibleName="确认机箱风扇接口",
-            DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=S(21),IntegralHeight=false,DropDownHeight=S(88)};
+            FlatStyle=FlatStyle.Flat,BackColor=Hex(0x243651),ForeColor=Ink,AccessibleName="选择要编辑的独立风扇或联动组",
+            DrawMode=DrawMode.OwnerDrawFixed,ItemHeight=S(21),IntegralHeight=false,DropDownHeight=S(224)};
         header.Top=S(107)-header.Height/2;
         using(var clip=Round(0,0,header.Width,header.Height,S(6)))header.Region=new Region(clip);
         header.Items.Add("读取主板…");header.SelectedIndex=0;canvas.Controls.Add(header);
-        header.SelectedIndexChanged+=(_,_)=>{if(!changing){feedbackUntil=0;RefreshDisplay();}};
+        header.SelectedIndexChanged+=(_,_)=>{if(!changing){feedbackUntil=0;LoadCurve();}};
         for(int i=0;i<5;i++){
             temp[i]=Number(i,351,$"第 {i+1} 点温度",i);speed[i]=Number(i,389,$"第 {i+1} 点转速",5+i);
             temp[i].Maximum=80;
@@ -257,9 +265,16 @@ internal sealed class FanWindow:Form
             using(var clip=Round(0,0,b.Width,b.Height,S(9)))b.Region=new Region(clip);
             b.FlatAppearance.BorderSize=0;b.Click+=(_,_)=>click();canvas.Controls.Add(b);return b;
         }
-        reset=ButtonAt("reset","重置曲线",429,455,108,34,()=>{settings=Presets.Defaults();dirty=true;LoadCurve();});
+        reset=ButtonAt("reset","重置曲线",429,455,108,34,()=>{settings=settings.With(EditKey,Current with{Line=Curve.Default()});dirty=true;LoadCurve();});
         save=ButtonAt("save","保存预设",823,455,100,34,Save);
         apply=ButtonAt("apply","确认并启用",788,545,136,38,ApplyOrStop);
+        include=ButtonAt("include","参与调速",593,92,111,30,()=>{
+            settings=settings.With(EditKey,Current with{Included=!Current.Included});
+            dirty=true;feedbackUntil=0;RefreshDisplay();
+        });
+        help.SetToolTip(include,"切换当前风扇或联动组是否参与调速。点击确认并启用后生效。");
+        nextPage=ButtonAt("pages","下一页",265,289,94,26,()=>{page++;RefreshDisplay();});
+        nextPage.Visible=false;
         apply.Enabled=false;
         help.SetToolTip(apply,Managed?"启用后下次启动会先核对设备，再恢复曲线。恢复主板控制会同时取消自动调速。":"仅本次启用。关闭窗口只收起，退出工具箱会尝试恢复主板控制。");
         loop=new ControlLoop(owner,v=>Post(()=>UpdateReading(v)),()=>Post(()=>{done=true;Close();}));
@@ -283,13 +298,13 @@ internal sealed class FanWindow:Form
     void LoadCurve(){
         changing=true;
         for(int i=0;i<5;i++){
-            temp[i].Value=settings.Case.Degrees[i];speed[i].Minimum=40;speed[i].Value=settings.Case.Percent[i];
+            temp[i].Value=Current.Line.Degrees[i];speed[i].Minimum=40;speed[i].Value=Current.Line.Percent[i];
         }
         changing=false;RefreshDisplay();
     }
     void Edit(){
         if(changing)return;
-        settings=new(1,new(temp.Select(n=>(int)n.Value).ToArray(),speed.Select(n=>(int)n.Value).ToArray()));
+        settings=settings.With(EditKey,Current with{Line=new(temp.Select(n=>(int)n.Value).ToArray(),speed.Select(n=>(int)n.Value).ToArray())});
         dirty=true;feedbackUntil=0;RefreshDisplay();
     }
     static string Deg(double? v)=>v is double t?$"{t:0} °C":"—";
@@ -297,16 +312,16 @@ internal sealed class FanWindow:Form
     void UpdateReading(View value){
         if(closing)return;
         view=value;
-        var board=value.Data?.Fans.Where(f=>!f.Gpu).ToArray()??[];
-        var mapped=board.Where(f=>f.CanSet).Select(f=>f.Id).ToArray();
-        string identity=string.Join('|',mapped);
+        var next=FanGroup.Build(value.Data?.Fans??[]);
+        string identity=string.Join('|',next.SelectMany(g=>g.Members.Select(m=>g.Key+":"+m.Id+":"+m.Name)));
+        string oldKey=EditKey;
+        groups=next;
         if(listKey!=identity){
-            changing=true;listKey=identity;channelIds=mapped;header.Items.Clear();
-            header.Items.Add(mapped.Length==0?"主板接口不可用":"主板自动控制");
-            foreach(var f in board.Where(x=>x.CanSet))header.Items.Add("机箱风扇 #1 · 线性曲线");
-            // This only preselects the one verified, writable case output. ApplyOrStop
-            // still requires the separate user confirmation before the loop can write.
-            header.SelectedIndex=mapped.Length==1?1:0;changing=false;
+            changing=true;listKey=identity;header.Items.Clear();
+            foreach(var group in groups)header.Items.Add(group.Name);
+            if(groups.Length==0)header.Items.Add("曲线预览");
+            header.SelectedIndex=Math.Max(0,Array.FindIndex(groups,g=>g.Key==oldKey));
+            changing=false;LoadCurve();
         }
         if(value.Pending||value.Targets.Count>0||value.Message!="")applying=false;
         if(startup!=null){
@@ -327,28 +342,32 @@ internal sealed class FanWindow:Form
         owner?.Problem(value.Pending||resumeError!=""||(!Active&&value.Message!=""&&!value.Message.StartsWith("已请求恢复")));
         RefreshDisplay();
     }
-    Plan Choice()=>new(settings,header.SelectedIndex>0?channelIds[header.SelectedIndex-1]:"");
+    Plan Choice()=>Plan.From(view.Data!,settings);
     void RefreshDisplay(){
         var r=view.Data;
-        var steps=settings.Case;var t=r?.Temperature;var err=settings.Error();
+        var steps=Current.Line;var t=Source(r);var err=steps.Error();
+        int pages=Math.Max(1,((r?.Fans.Count(f=>!f.Gpu)??0)+3)/4);
+        page%=pages;
+        nextPage.Visible=pages>1;
+        nextPage.Text=$"下页  {page+1}/{pages}";
+        include.Text=Current.Included?"✓ 参与调速":"主板自动";
+        include.AccessibleName="此组"+include.Text+"，点击切换";
         bool busy=Active||applying||view.Pending||startup!=null;
         for(int i=0;i<5;i++){temp[i].Enabled=!busy&&i!=0;speed[i].Enabled=!busy&&i!=4;}
-        reset.Enabled=!busy;save.Enabled=!busy&&!store.Locked&&err==null;
+        reset.Enabled=!busy;save.Enabled=!busy&&!store.Locked&&settings.Error()==null;
+        include.Enabled=!busy&&!store.Locked&&Selected!=null;
         save.Text=dirty?"保存预设 *":"保存预设";
-        hint=err??"相邻两点之间按温度线性计算转速。保存预设不会接管风扇。";
+        hint=err??(Selected?.Role==FanRole.Shared?"编号风扇共用目标百分比，实际转速可不同。":"每个已识别的接口可单独编辑曲线，右上角切换分组。");
         forecast=err!=null?"请检查曲线":t==null?"暂无温度":$"预览目标   {Deg(t)} → {steps.At(t.Value)}%";
         int segment=t.HasValue&&err==null?Math.Clamp(Array.FindLastIndex(steps.Degrees,x=>x<=t.Value),0,4):-1;
         foreach(var (field,index) in fields.Select((field,index)=>(field,index))){
             bool lit=index%5==segment;
             if(field.Lit!=lit){field.Lit=lit;field.Invalidate();}
         }
-        header.Enabled=!busy&&channelIds.Length>0;
-        var chosen=Choice();
-        var selected=r?.Fans.FirstOrDefault(f=>!f.Gpu&&f.Id==chosen.CaseHeader);
-        var cooler=r?.Fans.FirstOrDefault(f=>!f.Gpu&&f.Role==FanRole.Cpu);
-        string? reason=err;
+        header.Enabled=groups.Length>1;
+        string? reason=settings.Error();
         if(r!=null&&reason==null){
-            try{Regulator.Validate(r,chosen);}catch(Exception ex){reason=ex.Message;}
+            try{Regulator.Validate(r,Choice());}catch(InvalidOperationException ex){reason=ex.Message;}
         }
         status=view.Pending?"恢复重试":Active?"调速中":startup!=null?"核对设备":applying?"正在切换":"只读预览";
         apply.Text=Active?"恢复主板控制":view.Pending?"重试恢复":"确认并启用";
@@ -356,7 +375,7 @@ internal sealed class FanWindow:Form
         messageColor=Muted;
         if(view.Pending){message="尚未确认恢复成功，正在重试。请检查散热，必要时正常重启电脑。";messageColor=Rust;}
         else if(Active){
-            message=$"机箱目标 {view.Targets.First().Value}%。"+(Managed?"已记住曲线，启动时自动恢复。点“恢复主板控制”同时关闭自动调速。":"本次调速中。关闭面板后继续运行。");
+            message=$"正在调节 {view.Targets.Count} 路风扇。"+(Managed?"启动时核对分组并恢复。点“恢复主板控制”同时关闭自动调速。":"关闭窗口后继续运行。点“恢复主板控制”停止全部调速。");
             messageColor=Green;
             if(view.Message!=""){message=view.Message;messageColor=Rust;}
         }
@@ -369,9 +388,10 @@ internal sealed class FanWindow:Form
         else if(r.Conflict){message="检测到 Fan Control，可编辑预设，已阻止接管。";messageColor=Rust;}
         else if(r.Issue!="")message=r.Issue;
         else if(owner==null)message="独立预览。需要调速时，请从桌面工具箱打开风扇面板。";
-        else if(cooler==null||cooler.Rpm is not >0)message="缺少已确认的 CPU 风扇读数。仅供监测，已禁止接管。";
-        else if(selected==null)message="机箱风扇 #1 由主板自动控制。要使用曲线，请在右上角选择“机箱风扇 #1 · 线性曲线”，再点“确认并启用”。";
-        else message=reason??(Managed?"机箱风扇 #1 · 确认后记住曲线，下次启动时核对设备并自动恢复。CPU 和显卡保持自动控制。":"机箱风扇 #1 · 确认后本次按右侧曲线调速。CPU 和显卡保持自动控制。");
+        else if(groups.Length==0)message="未找到同时具备转速反馈与调速通道的主板风扇。";
+        else message=reason??($"将调节 {Choice().Members.Length} 路风扇。"+(groups.Any(g=>g.Role==FanRole.Shared&&settings.For(g.Key).Included)?
+            "仅有编号的风扇将一起调速。若接有水泵，请将该组切换为“主板自动”。":
+            "选择右上角分组可单独设置曲线，点击“参与调速”可将该组交由主板。"));
         string speeds=r==null?"":string.Join("，",r.Fans.Select(f=>$"{f.Name} {Rpm(f)}" + (f.Duty.HasValue?$" {f.Duty}%":"")));
         canvas.AccessibleDescription=$"{status}，CPU 封装 {Deg(r?.Cpu)}，显卡核心温度 {Deg(r?.Gpu)}。{speeds}。{forecast}。{hint}。{message}";
         canvas.Invalidate();
@@ -387,10 +407,14 @@ internal sealed class FanWindow:Form
         if(view.Data==null||owner==null||applying||startup!=null)return;
         var p=Choice();
         try{Regulator.Validate(view.Data,p);}catch(Exception ex){Flash(ex.Message);return;}
-        string name=view.Data.Fans.Single(c=>c.Id==p.CaseHeader).Name;
-        string persistence=Managed?"本次启用并记住曲线。下次工具箱启动时，传感器和接口核对通过后自动恢复，无需再次确认。点“恢复主板控制”可同时关闭自动调速。":"仅本次启用。点“恢复主板控制”可退出调速。";
-        string message=$"仅调节机箱风扇 {name}，目标 {settings.Case.At(view.Data.Temperature!.Value)}%。CPU #2 和显卡继续自动控制。\n\n{persistence}\n\n关闭面板仍继续运行。若更改过接线，请选“否”并重新核对。";
-        if(MessageBox.Show(this,message,"确认机箱接线并启用调速？",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        var preview=p.Goals(view.Data,true);
+        var selected=groups.Where(g=>settings.For(g.Key).Included).ToArray();
+        string list=string.Join("\n",selected.Select(g=>$"{g.Name}    →    {preview[g.Members[0].Id]}%"+
+            (g.Role==FanRole.Shared?"  ("+string.Join("、",g.Members.Select(f=>f.Name))+")":"")));
+        string persistence=Managed?"下次启动将核对设备和分组后恢复。恢复主板控制会取消自动调速。":"仅本次启用，关闭面板后仍会运行。";
+        string summary=$"共 {preview.Count} 路，显卡保持自动控制。\n\n{list}\n\n请确认以上接口接的是普通风扇，编号接口也可能接有水泵。若不确定，请选“否”。\n\n{persistence}";
+        if(MessageBox.Show(this,summary,"确认调速范围",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+        if(view.Data==null||!p.SameHardware(Choice())){Flash("接口已改变，请重新确认。");return;}
         if(!SaveNow())return;
         feedbackUntil=0;resumeError="";applying=true;RefreshDisplay();loop.Apply(p);
     }
@@ -442,7 +466,7 @@ internal sealed class FanWindow:Form
             Bar(g,x+1,96,20,Rust);
             TextBox(g,name,x+19,92,w-40,28,16,Ink,true);g.Restore(s);
         }
-        Section(20,372,66,"散热分组");Section(408,536,52,"机箱调速曲线");
+        Section(20,372,66,"散热分组");Section(408,536,52,"调速曲线");
         string device=r==null?"正在读取设备…":r.Graphics+"  ·  "+r.Board;
         TextBox(g,device,39,116,342,21,11.5f,Muted);
         void Well(int x,int y,int w,int h)=>PanelFace(g,x,y,w,h,10,Hex(0x111C2F),Hex(0x16233A),Hex(0x0D182A),true);
@@ -451,10 +475,6 @@ internal sealed class FanWindow:Form
         }
         var fans=r?.Fans??[];
         var gpuFans=fans.Where(x=>x.Gpu).ToArray();
-        var cpu=fans.FirstOrDefault(f=>!f.Gpu&&f.Role==FanRole.Cpu);
-        // The existing machine-specific wiring match protects #2 and identifies #1.
-        // Display the approved chassis label independently of the session-only curve selection.
-        var chassis=fans.FirstOrDefault(f=>!f.Gpu&&f.Role==FanRole.CaseCandidate);
         TextBox(g,"当前转速",250,154,62,25,11,Sub,false,false,StringAlignment.Far);
         TextBox(g,"实际占比",310,154,52,25,11,Sub,false,false,StringAlignment.Far);
         Group(181,94,"显卡",Watch);
@@ -470,33 +490,34 @@ internal sealed class FanWindow:Form
         }
         Speed(gpuFans.ElementAtOrDefault(0),216,"风扇 A");
         Speed(gpuFans.ElementAtOrDefault(1),242,"风扇 B");
-        Group(284,68,"CPU 散热器",Green);
-        Badge(g,cpu==null?"仅读取":"主板自管",282,295,78,cpu==null?Watch:Green,false,"dot");
-        Speed(cpu,319,cpu?.Name??"未读取");
-        if(cpu!=null){
-            LockIcon(g,135,326,Sub);TextBox(g,"已确认 · 只读",148,319,85,24,11,Muted);
+        var board=fans.Where(f=>!f.Gpu).ToArray();
+        Group(284,213,"主板风扇",Green);
+        int singles=groups.Count(x=>x.Role!=FanRole.Shared);
+        int linked=groups.Where(x=>x.Role==FanRole.Shared).Sum(g=>g.Members.Length);
+        TextBox(g,$"独立 {singles}  ·  联动 {linked}",133,293,124,24,12,Muted);
+        if(board.Length<=4)Badge(g,Active?"调速中":"仅监测",275,295,82,Active?Green:Watch,false,"dot");
+        if(board.Length==0)TextBox(g,"等待主板转速和控制通道",54,352,290,44,13,Muted);
+        int row=0;
+        foreach(var fan in board.Skip(page*4).Take(4)){
+            int y=322+row++*42;
+            bool current=fan.Eligible&&fan.Key==Selected?.Key;
+            if(current){
+                using var slot=Round(49,y,315,40,7);
+                using var shade=new SolidBrush(Color.FromArgb(24,Blue));g.FillPath(shade,slot);
+            }
+            bool running=view.Targets.TryGetValue(fan.Id,out int goal);
+            Speed(fan,y+7,fan.Name);
+            string mode=fan.Role==FanRole.Shared?"联动":"独立";
+            string label=!fan.Eligible?"只读":running?$"{mode} {goal}%":Active||!settings.For(fan.Key).Included?"主板自动":mode;
+            TextBox(g,label,142,y+7,82,24,11.5f,running?Green:current?Blue:Sub);
         }
-        Group(361,68,"机箱风扇",Rust);
-        Badge(g,view.Pending?"恢复重试":Active?"工具箱调速":chassis==null?"仅读取":r?.Conflict==true?"外部控制":"主板自动控制",251,372,109,view.Pending?Rust:chassis==null||r?.Conflict==true?Watch:Green,false,"dot");
-        Speed(chassis,396,chassis?.Name??"未读取");
-        if(chassis!=null){
-            TextBox(g,Active?"曲线生效":"机箱",136,396,85,24,11.5f,Active?Green:Muted);
-        }
-        Well(41,438,330,59);
-        TextBox(g,"主板原始转速 · 用于核对接线",53,445,306,21,11,Sub);
-        var raw=fans.Where(f=>!f.Gpu).ToArray();
-        if(raw.Length==0)TextBox(g,"未读取到主板转速",53,465,300,24,12,Muted);
-        for(int i=0;i<Math.Min(2,raw.Length);i++){
-            int left=53+148*i;
-            TextBox(g,raw[i].Name.Replace("主板",""),left,464,52,24,12,Muted);
-            TextBox(g,Rpm(raw[i]),left+51,464,93,24,13,Ink,true,true);
-        }
-        PanelFace(g,717,91,206,32,8,Hex(0x30466A),Surface,header.SelectedIndex<=0?Hex(0x466479):Hex(0x39768B));
-        TextBox(g,"线性调速 · 取 CPU 与显卡中较高的温度",427,134,304,36,12,Muted);
+        PanelFace(g,717,91,206,32,8,Hex(0x30466A),Surface,groups.Length==0?Hex(0x466479):Hex(0x39768B));
+        string input=Selected?.Role==FanRole.Cpu||r?.UsesGpu==false?"CPU 温度":"CPU 与显卡的较高温度";
+        TextBox(g,(Selected?.Role==FanRole.Shared?"联动":"独立")+"调速 · "+input,427,134,308,36,12,Muted);
         Badge(g,forecast,749,141,174,Watch,true);
         Well(429,173,494,166);
-        var valid=settings.Error()==null;
-        DrawCurve(g,valid?settings.Case:null,r?.Temperature);
+        var valid=Current.Line.Error()==null;
+        DrawCurve(g,valid?Current.Line:null,Source(r));
         TextBox(g,"温度 °C",427,351,68,30,12,Muted);
         TextBox(g,"转速 %",427,389,68,30,12,Muted);
         TextBox(g,hint,427,422,494,28,11.6f,valid?Muted:Rust);

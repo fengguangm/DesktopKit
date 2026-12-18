@@ -26,6 +26,7 @@ internal sealed class Nvidia:IDisposable
     bool opened;
     nint device;
     uint count;
+    public bool Available=>device!=0;
     public string Model{get;private set;}="未检测到 NVIDIA 显卡";
     public void Open(){
         if(nvmlInit_v2()!=0)return;
@@ -63,7 +64,7 @@ internal sealed class Machine:IThermalIO
         public void SetValue(string name,string value){}
     }
     readonly Dictionary<string,IControl> controls=new();
-    readonly Wiring? wiring=Wiring.Load(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopKit","fan-wiring.json"));
+    readonly HashSet<string> writable=new();
     readonly HashSet<string> seen=new();
     readonly Nvidia gpu=new();
     readonly Computer board=new(new Initial()){IsCpuEnabled=true,IsMotherboardEnabled=true};
@@ -78,7 +79,7 @@ internal sealed class Machine:IThermalIO
     }
     void Open(){
         initialized=true;
-        try{gpu.Open();graphics=true;}catch{graphics=false;}
+        try{gpu.Open();graphics=gpu.Available;}catch{graphics=false;}
         if(!Admin)return;
         try{
             board.Open();open=true;
@@ -92,40 +93,60 @@ internal sealed class Machine:IThermalIO
     public Reading Read(){
         if(!initialized)Open();
         var fans=new List<Channel>();
+        writable.Clear();
         double? graphicsC=null,package=null;
         string issue="";
-        try{if(graphics)graphicsC=gpu.Read(fans);}catch{issue="显卡读数不可用";}
+        try{if(graphics)graphicsC=gpu.Read(fans);}catch{graphicsC=null;}
         if(open){
+            int chip=0;
             foreach(var h in board.Hardware.SelectMany(Visit)){
                 h.Update();
                 if(h.HardwareType==HardwareType.Cpu){
-                    var temp=h.Sensors.FirstOrDefault(s=>s.SensorType==SensorType.Temperature&&s.Name=="CPU Package")?.Value;
-                    if(temp is >=1 and <=120)package=temp.Value;
+                    foreach(var t in h.Sensors.Where(s=>s.SensorType==SensorType.Temperature&&
+                        s.Name is "CPU Package" or "Core (Tctl/Tdie)" or "CPU (Tctl/Tdie)" or "Core (Tdie)" or "CPU Tctl/Tdie")){
+                        if(t.Value is >=1 and <=120)package=Math.Max(package??0,t.Value.Value);
+                    }
                 }
                 if(h.HardwareType!=HardwareType.SuperIO)continue;
+                chip++;
                 foreach(var s in h.Sensors.Where(x=>x.SensorType==SensorType.Fan).OrderBy(x=>x.Index)){
                     string key=boardName+s.Identifier;
                     bool present=s.Value is >0 and <30000;
                     if(!present&&!seen.Contains(key))continue;
                     seen.Add(key);
-                    var control=h.Sensors.SingleOrDefault(x=>x.SensorType==SensorType.Control&&x.Index==s.Index);
-                    var role=wiring?.Identify(Environment.MachineName,boardName,h.Identifier.ToString(),s.Index)??FanRole.Unknown;
-                    bool paired=role==FanRole.CaseCandidate&&s.Index==0&&key==Wiring.Model+Wiring.Chip+"/fan/0"&&
-                        control?.Control!=null&&control.Control.SoftwareValue>0;
-                    if(paired)controls[key]=control!.Control!;
-                    int? duty=control?.Value is >=0 and <=100?(int)Math.Round(control.Value.Value):null;
+                    // Only a unique tach/control pair on this very same Super I/O chip is eligible.
+                    var matches=h.Sensors.Where(x=>x.SensorType==SensorType.Control&&x.Index==s.Index).ToArray();
+                    var ctrl=matches.Length==1?matches[0]:null;
+                    var output=ctrl?.Control;
+                    var role=ctrl==null?FanRole.ReadOnly:FanRouting.Classify(s.Name,ctrl.Name);
+                    bool paired=role!=FanRole.ReadOnly&&output!=null&&output.SoftwareValue>0&&ctrl?.Value is >=0 and <=100&&
+                        output.MinSoftwareValue<=40&&output.MaxSoftwareValue>=100&&
+                        h.Sensors.Count(x=>x.SensorType==SensorType.Fan&&x.Index==s.Index)==1;
+                    if(paired){
+                        if(controls.TryGetValue(key,out var current)&&!ReferenceEquals(current,output))
+                            throw new InvalidOperationException("控制通道已更换。");
+                        controls[key]=output!;
+                        writable.Add(key);
+                    }
+                    int? duty=ctrl?.Value is >=0 and <=100?(int)Math.Round(ctrl.Value.Value):null;
                     int? rpm=s.Value is >=0 and <30000?(int)Math.Round(s.Value.Value):null;
-                    fans.Add(new(key,$"主板接口 #{s.Index+1}",false,rpm,duty,paired,Role:role));
+                    string port=chip==1?$"#{s.Index+1}":$"{chip}·#{s.Index+1}";
+                    string label=role switch{
+                        FanRole.Cpu=>"CPU 风扇 "+port,FanRole.Case=>"机箱风扇 "+port,
+                        FanRole.Shared=>"主板风扇 "+port,_=>s.Name+" "+port
+                    };
+                    fans.Add(new(key,label,false,rpm,duty,paired,output?.ControlMode!=ControlMode.Software,role));
                 }
             }
         }
         if(!Admin)issue="当前为只读预览。读取主板请重新打开面板并允许管理员权限。";
         else if(!open||package==null||!fans.Any(f=>!f.Gpu))issue="主板转速或 CPU 温度不可用，请检查 PawnIO。";
-        return new(graphicsC,package,fans.ToArray(),gpu.Model,boardName,issue,OtherController());
+        return new(graphicsC,package,fans.ToArray(),gpu.Model,boardName,issue,OtherController(),graphics);
     }
     public void Set(string id,int value){
         if(OtherController())throw new InvalidOperationException("检测到 Fan Control。");
-        if(id!=Wiring.Model+Wiring.Chip+"/fan/0"||!controls.ContainsKey(id))throw new InvalidOperationException("仅允许操作已核对的机箱接口。");
+        if(!writable.Contains(id)||!controls.ContainsKey(id)||id.StartsWith("gpu/",StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("仅允许操作本次识别的主板风扇。");
         if(value is <40 or >100)throw new InvalidOperationException("主板调速越界。");
         controls[id].SetSoftware(value);
     }

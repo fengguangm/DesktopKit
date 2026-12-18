@@ -27,7 +27,8 @@ internal sealed class FanModule(Action capture):IModule
             string text=error?"请打开风扇页检查":active.WaitOne(0)?"调速中":"预览中";
             if(run.Summary!=text)run.Status(text);
         };
-        managed=FanSession.InstalledFor(Environment.ProcessPath);
+        managed=FanSession.InstalledFor(Environment.ProcessPath)&&
+            FileVersionInfo.GetVersionInfo(FanSession.Executable).ProductVersion==FileVersionInfo.GetVersionInfo(Environment.ProcessPath!).ProductVersion;
         run.Command("风扇面板",()=>Launch(false));
         run.Status("按需打开");
         if(managed&&File.Exists(FanSession.Approval))Launch(true);

@@ -11,7 +11,7 @@ static class Program
         ApplicationConfiguration.Initialize();
         try{
             string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopKit");
-            var store=new Store(Path.Combine(dir,"case-fan.json"));
+            var store=new Store(Path.Combine(dir,"fan-profiles.json"));
             using var owner=Owner.Attach(args);
             if(args.Length!=0&&owner==null)return 3;
             if(owner?.Stopping==true)return 0;
@@ -86,7 +86,7 @@ sealed class ControlLoop(Owner? owner,Action<View> publish,Action finished)
                     bool stop,disable;
                     lock(gate){stop=release;disable=forget;release=forget=false;}
                     if(stop||control.Pending){
-                        message=control.Stop()?"已请求恢复硬件自动控制。":"恢复未确认，正在重试。";
+                        message=control.Stop()?"已请求恢复硬件自动控制。":"存在未恢复的风扇，正在逐路重试。";
                     }
                     if(disable&&owner?.Managed==true){
                         try{File.Delete(FanSession.Approval);}

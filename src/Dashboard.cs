@@ -17,7 +17,7 @@ internal sealed partial class Dashboard:W.Window
     readonly M.DrawingImage[] pictures;
     sealed record Tile(Slot Slot,C.Button Card,C.Grid Badge,C.TextBlock Label,S.Rectangle Rim,S.Path Icon);
     readonly List<Tile> items=new();
-    static readonly string[] captions=["冻结画面，框选复制或另存","隐藏背景与顶部分隔线","机箱调速，显卡只读"];
+    static readonly string[] captions=["冻结画面，框选复制或另存","隐藏背景与顶部分隔线","独立或联动，显卡只读"];
     C.TextBlock? backgroundValue,restartValue;
     Slot? current;
     bool finished;

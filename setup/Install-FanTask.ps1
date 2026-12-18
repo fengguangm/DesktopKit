@@ -38,7 +38,7 @@ foreach($file in $target,$origin){
 if((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $ExpectedSha256){throw 'Failed verification.'}
 [IO.File]::WriteAllText($origin,$owner,[Text.UTF8Encoding]::new($false))
 $definition=$service.NewTask(0)
-$definition.RegistrationInfo.Description='DesktopKit case fan control. Started on demand by DesktopKit after user confirmation.'
+$definition.RegistrationInfo.Description='DesktopKit motherboard fan groups. Started on demand by DesktopKit after user confirmation.'
 $definition.Principal.UserId=$sid
 $definition.Principal.LogonType=3
 $definition.Principal.RunLevel=1

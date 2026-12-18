@@ -180,6 +180,6 @@ internal static class Catalog
     public static Feature[] BuiltIn(Func<IModule> capture,Action shot) => [
         new("capture","F1 截图","开启后按 F1 冻结画面",capture),
         new("taskbar","透明任务栏","使用系统默认样式",()=>new TaskbarModule()),
-        new("fans","风扇控制","机箱线性调速，显卡只读监测",()=>new FanModule(shot))
+        new("fans","风扇控制","主板风扇独立或联动调速，显卡只读",()=>new FanModule(shot))
     ];
 }

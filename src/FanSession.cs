@@ -11,7 +11,7 @@ internal static class FanSession
     public static readonly string Install=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"DesktopKit","Fans",User);
     public static string Executable=>Path.Combine(Install,"DesktopKit.Fans.exe");
     public static string Origin=>Path.Combine(Install,"host.txt");
-    public static string Approval=>Path.Combine(Install,"curve-approval.json");
+    public static string Approval=>Path.Combine(Install,"fan-groups-approval.json");
     public static string Link=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DesktopKit","fan-session.txt");
     public static bool InstalledFor(string? path){
         try{
