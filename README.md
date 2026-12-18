@@ -2,7 +2,7 @@
 
 一款常驻 Windows 11 托盘的中文工具箱。按 **F1** 截住稍纵即逝的画面，让壁纸延伸到任务栏下方，或让机箱风扇跟着 CPU 和显卡中更热的那一个调速。
 
-**Windows 11 x64**　·　**v0.6.0**　·　[从源码构建](docs/BUILD.md)　·　[兼容性与权限](docs/BUILD.md#兼容性与权限)
+**Windows 11 x64**　·　**v0.6.0**　·　[MIT 许可证](LICENSE)　·　[从源码构建](docs/BUILD.md)　·　[兼容性与权限](docs/BUILD.md#兼容性与权限)
 
 ![DesktopKit 主页，三个模块分别显示运行状态](docs/images/home.png)
 
@@ -60,4 +60,8 @@
 2. 运行 `DesktopKit.exe`，按需开启截图或透明任务栏。只使用这两项时，无需安装风扇任务。
 3. 从主页打开「风扇控制」查看当前硬件能提供的读数。请先了解[硬件与权限限制](docs/BUILD.md#兼容性与权限)。
 
-源码使用 C#、WPF、WinForms 和 C++。第三方依赖及对应许可见 [licenses](licenses/Dependencies.txt)。
+## 开源许可
+
+DesktopKit 的原创代码和文档采用 [MIT 许可证](LICENSE)。允许使用、修改、分发和商用，修改版可以闭源。分发本软件或其实质性部分时，请保留版权声明和许可声明。
+
+第三方依赖沿用各自的许可证，详见[依赖与许可清单](licenses/Dependencies.txt)。
