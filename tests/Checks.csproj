@@ -17,5 +17,6 @@
     <Compile Include="../src/Storage.cs" Link="Storage.cs" />
     <Compile Include="../src/Capture/ImageOutput.cs" Link="Capture/ImageOutput.cs" />
     <Compile Include="../src/Capture/Selection.cs" Link="Capture/Selection.cs" />
+    <Compile Include="../src/Capture/F1Link.cs" Link="Capture/F1Link.cs" />
   </ItemGroup>
 </Project>

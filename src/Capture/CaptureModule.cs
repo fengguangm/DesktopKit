@@ -10,18 +10,21 @@ internal sealed class CaptureModule(HostWindow host,Settings config,Journal log)
     ModuleRun? registration;
     bool pending;
     readonly System.Windows.Forms.Timer keyCheck=new(){Interval=32};
+    F1Relay? relay;
     bool held;
     long lastTrigger=-1000;
     public void Start(ModuleRun run)
     {
         registration=run;
         run.Status("按 F1 冻结画面并框选");
-        run.Command("立即截图",Begin,Keys.F1);
+        run.Command("立即截图",()=>Begin("快捷键或命令"),Keys.F1);
         log.F1Registration(!run.NeedsRetry,DateTime.UtcNow);
-        // A fallback for an application that swallows WM_HOTKEY. Never arm it on a conflict.
+        // Keep both fallback paths off if another application owns F1.
         if(!run.NeedsRetry){
             held=Native.F1Down();
             keyCheck.Tick+=CheckF1;keyCheck.Start();
+            relay=new F1Relay(host,log,()=>Begin("F1 助手"));
+            relay.Start();
         }
     }
     void CheckF1(object? sender,EventArgs e){
@@ -30,14 +33,18 @@ internal sealed class CaptureModule(HostWindow host,Settings config,Journal log)
         held=down;
         if(pressed&&Control.ModifierKeys==Keys.None&&!Native.WinDown()&&registration!=null
             &&current==null&&!pending&&Environment.TickCount64-lastTrigger>230){
-            log.Add("capture · F1 备用触发");
-            Begin();
+            Begin("F1 状态检测");
         }
     }
-    async void Begin()
+    async void Begin(string via)
     {
-        if(current!=null||pending||registration==null)return;
+        if(registration==null)return;
+        if(pending)return;
         if(Environment.TickCount64-lastTrigger<180)return;
+        if(current!=null){
+            if(!current.LostFocus)return;
+            current.Cancel(false);
+        }
         lastTrigger=Environment.TickCount64;
         held=Native.F1Down();
         pending=true;
@@ -50,13 +57,18 @@ internal sealed class CaptureModule(HostWindow host,Settings config,Journal log)
             if(hidden)Native.DwmFlush();
             current=new CaptureSession(host,config,log,()=>current=null);
             current.Begin();
+            log.Add($"capture · {via} · 遮罩已显示");
         }catch(Exception ex){
             current?.Cancel();
             log.Add($"capture · 取图失败 {ex.GetType().Name} 0x{ex.HResult:X8}");
             MessageBox.Show("没有取得桌面画面，请返回可见桌面后重试。","桌面工具箱",MessageBoxButtons.OK,MessageBoxIcon.Warning);
         }finally{pending=false;}
     }
-    public void Stop(){registration=null;keyCheck.Stop();keyCheck.Dispose();current?.Cancel();}
+    public void Stop(){
+        registration=null;
+        relay?.Dispose();relay=null;
+        keyCheck.Stop();keyCheck.Dispose();current?.Cancel();
+    }
 }
 
 internal static class Native
@@ -86,6 +98,11 @@ internal sealed class CaptureSession(HostWindow host,Settings config,Journal log
     nint previous;
     Overlay? saveOwner;
     bool closing,busy,dialog;
+    readonly System.Windows.Forms.Timer focusCheck=new(){Interval=50};
+    int attempts;
+    bool activated;
+    bool Owns(nint window)=>views.Any(x=>x.IsHandleCreated&&x.Handle==window);
+    public bool LostFocus=>!closing&&!busy&&!dialog&&!Selection.Dragging&&!Owns(Native.GetForegroundWindow());
     public string? Notice { get; private set; }
     public bool CanDrag=>!closing&&!busy;
     public Selection Selection {get;private set;}=null!;
@@ -114,8 +131,9 @@ internal sealed class CaptureSession(HostWindow host,Settings config,Journal log
         HintScreen=views.FirstOrDefault(v=>v.MonitorArea.Contains(cursor))??views[0];
         foreach(var view in views)if(view!=HintScreen)view.Present(false);
         HintScreen.Present(true);
-        if(Native.GetForegroundWindow()!=HintScreen.Handle)
-            log.Add("capture · 遮罩已显示，正在等待前台焦点");
+        activated=Owns(Native.GetForegroundWindow());
+        focusCheck.Tick+=VerifyFocus;
+        if(!activated)focusCheck.Start();
     }
     public void Redraw(Point? current=null)
     {
@@ -131,12 +149,12 @@ internal sealed class CaptureSession(HostWindow host,Settings config,Journal log
     public void Cancel(bool restoreFocus=true)
     {
         if(closing)return;
-        closing=true;lifetime.Cancel();
+        closing=true;focusCheck.Dispose();lifetime.Cancel();
         if(dialog && saveOwner?.IsHandleCreated==true){
             nint popup=Native.GetLastActivePopup(saveOwner.Handle);
             if(popup!=0&&popup!=saveOwner.Handle)Native.PostMessage(popup,0x0010,0,0);
         }
-        bool wasForeground=views.Any(x=>x.IsHandleCreated&&x.Handle==Native.GetForegroundWindow());
+        bool wasForeground=Owns(Native.GetForegroundWindow());
         foreach(var v in views){if(v.IsHandleCreated)v.Hide();v.Dispose();}
         views.Clear();frame?.Dispose();frame=null;lifetime.Dispose();
         completed();
@@ -196,15 +214,30 @@ internal sealed class CaptureSession(HostWindow host,Settings config,Journal log
         }finally{
             busy=false;
             if(!closing){
-                if(!requester.IsDisposed && save){requester.Activate();requester.Focus();}
+                if(!requester.IsDisposed && save){requester.Activate();requester.Focus();CheckFocus();}
                 Redraw();
             }
         }
     }
     public void CheckFocus()
     {
-        if(closing||dialog)return;
+        if(!closing&&!dialog)focusCheck.Start();
+    }
+    void VerifyFocus(object? sender,EventArgs e)
+    {
+        if(closing||dialog){focusCheck.Stop();return;}
         nint active=Native.GetForegroundWindow();
-        if(active!=0 && !views.Any(x=>x.IsHandleCreated&&x.Handle==active))Cancel(false);
+        if(Owns(active)){activated=true;attempts=0;focusCheck.Stop();return;}
+        // Give initial activation a short grace period. Once active, respect Alt+Tab.
+        // Never take focus away from a newly chosen window or a save dialog.
+        if(++attempts<=5){
+            if(active==0)return;
+            if(!activated&&active==previous&&HintScreen is {IsHandleCreated:true} view){
+                Native.SetForegroundWindow(view.Handle);
+                return;
+            }
+        }
+        if(!activated)log.Add("capture · 未取得前台焦点，已释放遮罩");
+        Cancel(false);
     }
 }

@@ -2,11 +2,11 @@
 
 一款常驻 Windows 11 托盘的中文工具箱。按 **F1** 冻结画面、让壁纸延伸到任务栏下方，还可以给主板风扇设置独立或联动的温度曲线。
 
-**[下载 Windows 11 x64 免安装版（ZIP）](https://github.com/fengguangm/DesktopKit/releases/download/v0.7.0/DesktopKit-v0.7.0-win-x64.zip)**　·　[发行说明与校验值](https://github.com/fengguangm/DesktopKit/releases/tag/v0.7.0)
+**[下载 Windows 11 x64 免安装版（ZIP）](https://github.com/fengguangm/DesktopKit/releases/download/v0.7.1/DesktopKit-v0.7.1-win-x64.zip)**　·　[发行说明与校验值](https://github.com/fengguangm/DesktopKit/releases/tag/v0.7.1)
 
 完整解压后双击 `DesktopKit.exe`。运行时已随包提供，无需单独安装 .NET。
 
-**v0.7.0**　·　[MIT 许可证](LICENSE)　·　[从源码构建](docs/BUILD.md)　·　[兼容性与权限](docs/BUILD.md#兼容性与权限)
+**v0.7.1**　·　[MIT 许可证](LICENSE)　·　[从源码构建](docs/BUILD.md)　·　[兼容性与权限](docs/BUILD.md#兼容性与权限)
 
 ![DesktopKit 主页，三个模块分别显示运行状态](docs/images/home.png)
 
@@ -25,6 +25,8 @@
 | **Esc** | 取消截图，原剪贴板内容保持不变 |
 
 快捷键提示和选区边框不会进入成图。工具箱不保存截图历史。如果 F1 已被占用，仍可从托盘选择「立即截图」，释放按键后到[截图设置](docs/images/capture.png)点「重试」。
+
+如果只在管理员权限窗口前按 F1 没有反应，可以[安装可选的 F1 助手](docs/BUILD.md#可选的-f1-助手)。安装后直接按 F1 即可，无需切回工具箱。主程序保持普通权限，助手随截图模块启停，没有额外的托盘图标。
 
 ## 透明任务栏
 
@@ -67,7 +69,7 @@
 
 ## 开始使用
 
-1. 在[发行页](https://github.com/fengguangm/DesktopKit/releases/tag/v0.7.0)选择 `DesktopKit-v0.7.0-win-x64.zip`，将整个文件夹解压到固定位置。请把两个 EXE 和配套 DLL 放在一起。
+1. 在[发行页](https://github.com/fengguangm/DesktopKit/releases/tag/v0.7.1)选择 `DesktopKit-v0.7.1-win-x64.zip`，将整个文件夹解压到固定位置。请保留完整的目录结构。
 2. 运行 `DesktopKit.exe`，按需开启截图或透明任务栏。只使用这两项时，无需安装风扇任务。
 3. 从主页打开「风扇控制」查看当前硬件能提供的读数。请先了解[硬件与权限限制](docs/BUILD.md#兼容性与权限)。
 

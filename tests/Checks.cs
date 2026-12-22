@@ -117,6 +117,15 @@ static class Checks
     }
     static void CaptureTests(string dir)
     {
+        var edge=new F1Edge(true);
+        Require(!edge.Check(true,false)&&!edge.Check(false,false),"ignore F1 already down at helper start");
+        Require(edge.Check(true,false)&&!edge.Check(true,false),"one request per F1 press");
+        Require(!edge.Check(false,false)&&edge.Check(true,false),"release allows a new F1 press");
+        edge.Check(false,true);
+        Require(!edge.Check(true,true)&&!edge.Check(true,false),"modified F1 remains suppressed after modifier release");
+        Require(!edge.Check(false,false)&&edge.Check(true,false),"bare F1 works after modified F1");
+        Require(F1Link.Prefix(12)!=F1Link.Prefix(123)&&!F1Link.Prefix(123).StartsWith(F1Link.Prefix(12)),"F1 signals scoped to host process");
+        Require(!F1Link.InstalledFor(Path.Combine(dir,"DesktopKit.exe")),"unrelated copy cannot start installed F1 helper");
         Selection s=new(new Rectangle(-800,-120,2720,1200));
         s.Begin(new(120,75),5);s.End(new(-120,-25));
         Require(s.Area==new Rectangle(-120,-25,240,100)&&s.Source==new Rectangle(680,95,240,100),"negative origin, inverse cross-screen drag");

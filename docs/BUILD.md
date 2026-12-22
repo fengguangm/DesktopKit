@@ -14,6 +14,9 @@ dotnet run --project .\tests\Checks.csproj -c Release
 dotnet restore .\fans\DesktopKit.Fans.csproj --locked-mode
 dotnet publish .\fans\DesktopKit.Fans.csproj -c Release --no-restore -o .\publish
 dotnet publish .\src\DesktopKit.csproj -c Release -o .\publish
+dotnet publish .\helper\DesktopKit.F1.csproj -c Release -o .\publish
+New-Item -ItemType Directory -Force -Path .\publish\setup | Out-Null
+Copy-Item -LiteralPath .\setup\Install-F1Task.ps1 -Destination .\publish\setup
 Copy-Item -LiteralPath .\native-build\DesktopKit.Xaml.dll -Destination .\publish
 ```
 
@@ -25,10 +28,29 @@ Copy-Item -LiteralPath .\native-build\DesktopKit.Xaml.dll -Destination .\publish
 
 | 模块 | 运行条件与限制 |
 | --- | --- |
-| F1 截图 | 普通权限。用 GDI 冻结画面，每块显示器有独立遮罩，选区按虚拟桌面物理像素计算。实测为单屏 SDR。混合缩放多屏与 HDR 色彩尚待实测 |
+| F1 截图 | 主程序使用普通权限。管理员窗口可选装 F1 助手。用 GDI 冻结画面，每块显示器有独立遮罩，选区按虚拟桌面物理像素计算。实测为单屏 SDR。混合缩放多屏与 HDR 色彩尚待实测 |
 | 透明任务栏 | 当前仅在单屏 Windows 11 XAML 任务栏启用。测试系统版本为 26300.10251。请先退出其他任务栏美化工具。未匹配目标、组件不配套或系统阻止加载时，查看模块状态并停用该项 |
 | 风扇监测 | 显卡通过 NVML 读取第一张 NVIDIA 设备，具体读数取决于驱动支持。主板和 CPU 使用 LibreHardwareMonitorLib 0.9.6。测试环境安装了 PawnIO，读取主板需要管理员权限。仓库不含驱动 |
 | 主板风扇调速 | 仅在同一 Super I/O 芯片上匹配唯一的测速与控制通道，要求有效温度、转速和控制反馈。无需手工创建接线文件。显卡、泵类标记和用途冲突的通道只读 |
+
+### 可选的 F1 助手
+
+普通窗口能正常截图时无需安装。若管理员权限的程序在前台时按 F1 没有反应，可以安装随包提供的助手。该功能不适用于 Windows 登录、锁屏和系统安全桌面。独占全屏尚未验证。
+
+1. 发行包用户先核对 ZIP 的 SHA-256，完整解压到固定目录。源码构建用户使用上面的 `publish` 目录。若工具箱正在运行，先从托盘正常退出。
+2. 审阅 [安装脚本](../setup/Install-F1Task.ps1)，使用同一账户的 64 位管理员 PowerShell，进入 **DesktopKit.exe 所在目录**，执行以下命令。
+
+```powershell
+$install = (Get-Location).Path
+$hash = (Get-FileHash -LiteralPath .\DesktopKit.F1.exe -Algorithm SHA256).Hash
+.\setup\Install-F1Task.ps1 -InstallFrom $install -ExpectedSha256 $hash
+```
+
+3. 关闭管理员终端，从资源管理器正常打开 `DesktopKit.exe`，启用「F1 截图」。在运行记录里确认「F1 助手就绪」。切换到目标程序后按 F1，拖动框选，按 Esc 退出。
+
+助手只检测 F1 和修饰键状态，向同一会话中路径匹配的主程序发送截图请求。冻结、框选、剪贴板和保存均由主程序处理。助手不记录输入内容，也不接触截图。热键冲突时助手不会启动，仍可使用托盘截图。
+
+安装脚本在 Program Files 下部署受保护的助手副本，登记以管理员权限按需运行的 `DesktopKit.F1.<用户 SID>` 任务。它没有登录触发器和托盘图标。关闭截图或退出主程序时，助手随之退出。移动主程序或更新助手后需重新执行安装步骤。若只保留普通截图，可先退出工具箱，在任务计划程序中禁用对应的 F1 任务，再重新打开工具箱。
 
 ### 透明组件的生命周期
 
@@ -75,8 +97,9 @@ $hash = (Get-FileHash -LiteralPath "$install\DesktopKit.Fans.exe" -Algorithm SHA
 | --- | --- |
 | [src](../src) | 托盘、单实例、卡片主页、设置和模块生命周期。新模块实现 `IModule`，在 `Catalog.BuiltIn` 登记并添加主页入口 |
 | [src/Capture](../src/Capture) | 屏幕冻结、遮罩、选区、复制和 PNG 保存 |
+| [helper](../helper) 与 [Install-F1Task.ps1](../setup/Install-F1Task.ps1) | 管理员窗口的 F1 助手和可选安装脚本 |
 | [src/Taskbar](../src/Taskbar) 与 [native](../native) | 任务栏状态、系统通知和 C++ 组件 |
 | [fans](../fans) 与 [setup](../setup) | 独立风扇进程、传感器、曲线、分组识别与安装脚本 |
 | [tests](../tests) | 临时配置、坐标计算、启动和模块检查、模拟风扇设备及故障恢复测试 |
 
-v0.7.0 的 115 项自动检查已通过。分组识别、曲线、逐路写入、异常恢复和授权校验在模拟设备上验证。未在真实主板上进行多路控制或长期负载测试。
+v0.7.1 的 122 项自动检查已通过，新增 F1 长按去重、组合键过滤和助手会话隔离等检查。分组识别、曲线、逐路写入、异常恢复和授权校验在模拟设备上验证。未在真实主板上进行多路控制或长期负载测试。

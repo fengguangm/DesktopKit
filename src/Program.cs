@@ -71,7 +71,7 @@ internal sealed class HostWindow : Form
     public HostWindow(Settings cfg,LoginRegistration registration,Journal journal,string timing)
     {
         Config=cfg;Startup=registration;log=journal;Timing=timing;
-        Text="DesktopKit.NotificationWindow";
+        Text=DesktopKit.Capture.F1Link.Window;
         ShowInTaskbar=false;FormBorderStyle=FormBorderStyle.None;
         icon=Icon.ExtractAssociatedIcon(Environment.ProcessPath!)??(Icon)SystemIcons.Application.Clone();
         keys=new Shortcuts(Handle);

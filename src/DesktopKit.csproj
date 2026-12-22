@@ -16,7 +16,7 @@
     <Product>桌面工具箱</Product>
     <AssemblyTitle>桌面工具箱</AssemblyTitle>
     <Company>DesktopKit</Company>
-    <Version>0.7.0</Version>
+    <Version>0.7.1</Version>
     <NuGetAudit>false</NuGetAudit>
   </PropertyGroup>
   <ItemGroup>
